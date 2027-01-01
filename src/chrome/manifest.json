@@ -1,6 +1,6 @@
 {
   "action": {
-    "default_popup": "popup.html"
+    "default_title": "Open FoE-Info"
   },
   "name": "FoE-Info",
   "short_name": "FoE-Info",
@@ -36,7 +36,13 @@
     "64": "icons/Icon64.png",
     "128": "icons/Icon128.png"
   },
-  "permissions": ["storage", "unlimitedStorage", "clipboardWrite"],
+  "permissions": ["storage", "unlimitedStorage", "clipboardWrite", "sidePanel"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
   "host_permissions": [
     "https://*.forgeofempires.com/game/*",
     "https://script.google.com/macros/s/*",

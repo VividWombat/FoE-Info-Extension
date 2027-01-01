@@ -95,6 +95,7 @@ module.exports = {
     options: './src/js/options.js',
     devtools: './src/js/devtools.mjs',
     popup: './src/js/popup.mjs',
+    background: './src/js/background.js',
     xhrInterceptor: './src/js/protocol/xhrInterceptor.js',
     contentBridge: './src/js/protocol/contentBridge.mjs',
   },

@@ -272,6 +272,39 @@ test('networkListener - initNetworkListeners and DevTools Bridge', () => {
   assert.equal(removedListener, messageListener);
 });
 
+test('networkListener - filters side-panel messages to the active tab', async () => {
+  let messageListener = null;
+  const origins = [];
+  const listeners = initNetworkListeners({
+    browser: {
+      runtime: {
+        onMessage: {
+          addListener: (fn) => {
+            messageListener = fn;
+          },
+          removeListener: () => {},
+        },
+      },
+      tabs: {
+        query: async () => [{ id: 42 }],
+      },
+    },
+    setGameOrigin: (origin) => origins.push(origin),
+  });
+
+  const message = {
+    type: 'FOE_INFO_NET_DATA',
+    url: 'https://en1.forgeofempires.com/game/json',
+    body: '[{}]',
+  };
+  messageListener(message, { tab: { id: 99 } });
+  messageListener(message, { tab: { id: 42 } });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(origins, ['https://en1.forgeofempires.com']);
+  listeners.unbind();
+});
+
 test('networkListener - handleRequestFinished Routing', async () => {
   let dispatchedUrl = null;
 

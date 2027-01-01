@@ -87,6 +87,7 @@ let firstRpcPacketIntercepted = false;
 
 let activeMessageListener = null;
 let activeBrowserRef = null;
+let activeSidePanelMessageQueue = Promise.resolve();
 
 function unbind() {
   if (
@@ -101,6 +102,7 @@ function unbind() {
   }
   activeMessageListener = null;
   activeBrowserRef = null;
+  activeSidePanelMessageQueue = Promise.resolve();
   // Session teardown invalidates any in-flight dispatches.
   advanceDispatchGeneration();
 }
@@ -554,45 +556,67 @@ function initNetworkListeners(deps = {}) {
 
   if (browserRef?.runtime?.onMessage?.addListener) {
     try {
-      activeMessageListener = (msg, sender) => {
+      const handleRuntimeMessage = (msg) => {
+        let rawPost = msg.postData;
+        let postText =
+          typeof rawPost === 'string' ? rawPost
+          : rawPost ? JSON.stringify(rawPost)
+          : null;
+        if (postText === '{}' || postText === '[]') {
+          postText = null;
+        }
+        const requestPayload =
+          msg.request || (postText ? { postData: { text: postText } } : null);
+        handleRawNetworkEntry(
+          msg.url,
+          [],
+          msg.body,
+          '',
+          requestPayload,
+          activeDeps,
+        );
+      };
+      const messageListener = (msg, sender) => {
         if (
           msg &&
           msg.type === 'FOE_INFO_NET_DATA' &&
           msg.url &&
           (msg.body || isInventoryAsset(msg.url))
         ) {
+          const inspectedTabId = browserRef.devtools?.inspectedWindow?.tabId;
           if (
-            sender &&
-            sender.tab &&
-            sender.tab.id &&
-            browserRef.devtools &&
-            browserRef.devtools.inspectedWindow &&
-            browserRef.devtools.inspectedWindow.tabId &&
-            sender.tab.id !== browserRef.devtools.inspectedWindow.tabId
+            sender?.tab?.id != null &&
+            inspectedTabId != null &&
+            sender.tab.id !== inspectedTabId
           ) {
             return;
           }
-          let rawPost = msg.postData;
-          let postText =
-            typeof rawPost === 'string' ? rawPost
-            : rawPost ? JSON.stringify(rawPost)
-            : null;
-          if (postText === '{}' || postText === '[]') {
-            postText = null;
+          if (sender?.tab?.id != null && inspectedTabId == null) {
+            if (!browserRef.tabs?.query) return;
+            activeSidePanelMessageQueue = activeSidePanelMessageQueue
+              .then(async () => {
+                if (activeMessageListener !== messageListener) return;
+                const tabs = await browserRef.tabs.query({
+                  active: true,
+                  currentWindow: true,
+                });
+                if (tabs[0]?.id === sender.tab.id) {
+                  handleRuntimeMessage(msg);
+                }
+              })
+              .catch((error) => {
+                logger?.warn(
+                  'Failed to identify the active tab for side-panel network data',
+                  error,
+                );
+              });
+            return;
           }
-          const requestPayload =
-            msg.request || (postText ? { postData: { text: postText } } : null);
-          handleRawNetworkEntry(
-            msg.url,
-            [],
-            msg.body,
-            '',
-            requestPayload,
-            activeDeps,
-          );
+          handleRuntimeMessage(msg);
         }
       };
-      browserRef.runtime.onMessage.addListener(activeMessageListener);
+      activeMessageListener = messageListener;
+      browserRef.runtime.onMessage.addListener(messageListener);
     } catch (e) {
       logger?.debug('Error attaching runtime onMessage listener', e);
     }
